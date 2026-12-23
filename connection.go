@@ -15,6 +15,21 @@ import (
 
 const probeTimeout = 10 * time.Second
 
+// probeBudget is probeTimeout, plus the time the first connection through a
+// tailnet needs on top.
+func probeBudget() time.Duration {
+	if serverRoute.Load() != nil {
+		return probeTimeout + tailnetDialTimeout
+	}
+	return probeTimeout
+}
+
+// directDial connects without going through a tailnet.
+var directDial dialFunc = (&net.Dialer{
+	Timeout:   15 * time.Second,
+	KeepAlive: 30 * time.Second,
+}).DialContext
+
 // newTransport returns the HTTP transport shared by both backends. The
 // timeout is split into per-stage budgets so big book bodies can take as
 // long as they need while hung connections still fail fast. A single
@@ -26,13 +41,10 @@ const probeTimeout = 10 * time.Second
 // can take a minute or more for large files. Once the headers arrive,
 // the body read has no deadline of its own; the request context bounds
 // it (see downloadBodyTimeout in sync.go).
-func newTransport() *http.Transport {
+func newTransport(dial dialFunc) *http.Transport {
 	return &http.Transport{
-		Proxy: http.ProxyFromEnvironment,
-		DialContext: (&net.Dialer{
-			Timeout:   15 * time.Second,
-			KeepAlive: 30 * time.Second,
-		}).DialContext,
+		Proxy:                 http.ProxyFromEnvironment,
+		DialContext:           dial,
 		ForceAttemptHTTP2:     true,
 		MaxIdleConns:          10,
 		IdleConnTimeout:       90 * time.Second,
@@ -45,10 +57,11 @@ func newTransport() *http.Transport {
 // newHTTPClient pairs newTransport with the https-to-http downgrade
 // guard. Every client that carries credentials or fetches code to run
 // (OPDS, updater) is built here so the redirect policy is applied in
-// one place.
-func newHTTPClient() *http.Client {
+// one place. dial is dialServer for the book server and directDial for
+// everything on the public internet.
+func newHTTPClient(dial dialFunc) *http.Client {
 	return &http.Client{
-		Transport:     newTransport(),
+		Transport:     newTransport(dial),
 		CheckRedirect: rejectSchemeDowngrade,
 	}
 }
@@ -57,7 +70,7 @@ func newHTTPClient() *http.Client {
 // server password as Basic auth and Go replays the Authorization header
 // across a same-host redirect, so it needs the same https-to-http guard as
 // the sync client; http.DefaultClient has no redirect policy at all.
-var probeClient = newHTTPClient()
+var probeClient = newHTTPClient(dialServer)
 
 // ProbeCWA verifies that host points to a CWA (or compatible) OPDS server
 // that accepts the given credentials. Returns nil on success; on failure the
@@ -68,7 +81,7 @@ func ProbeCWA(ctx context.Context, host, user, pass string) error {
 		return errors.New("Server URL is not valid. Expected http:// or https://")
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	ctx, cancel := context.WithTimeout(ctx, probeBudget())
 	defer cancel()
 
 	opdsURL := strings.TrimRight(host, "/") + "/opds"
@@ -132,6 +145,9 @@ func looksLikeOPDS(body []byte) bool {
 // user-readable message covering DNS, timeout, TLS, connection refused,
 // a refused https-to-http redirect, and generic network unreachable.
 func classifyTransportError(err error) error {
+	if errors.Is(err, errTailnetDown) {
+		return errTailnetDown
+	}
 	var urlErr *url.Error
 	if errors.As(err, &urlErr) && urlErr.Timeout() {
 		return errors.New("Server did not respond in time.")

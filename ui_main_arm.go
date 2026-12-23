@@ -398,8 +398,8 @@ func (a *app) finishSyncWithError(err error) {
 // a raw Go transport dump. ctx bounds the probe and detection requests so
 // the caller's cancel or timeout also covers this step.
 func (a *app) ensureConnected(ctx context.Context) error {
-	if err := ink.ConnectDefault(); err != nil {
-		return fmt.Errorf("No Wi-Fi connection. Open Network to configure.")
+	if err := a.wakeNetwork(ctx); err != nil {
+		return err
 	}
 	cfg, client, _ := a.Session()
 	var err error
@@ -416,6 +416,18 @@ func (a *app) ensureConnected(ctx context.Context) error {
 		_ = client.DetectType(ctx) // non-fatal: falls back to generic walk
 	}
 	return nil
+}
+
+// wakeNetwork brings up what a request to the server needs before it can be
+// sent: the Wi-Fi and, when configured, the tailnet.
+func (a *app) wakeNetwork(ctx context.Context) error {
+	if err := ink.ConnectDefault(); err != nil {
+		return fmt.Errorf("No Wi-Fi connection. Open Network to configure.")
+	}
+	if a.tailnet == nil {
+		return nil
+	}
+	return a.tailnet.Connect(ctx)
 }
 
 // progressTicker refreshes the progress strip once a second while the sync

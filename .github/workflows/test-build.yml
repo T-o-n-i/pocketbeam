@@ -1,0 +1,43 @@
+# Builds an installable test version from every feature branch of this fork.
+# It keeps its own config file, so it can sit on the reader next to the
+# regular app without touching that one's settings.
+name: test-build
+on:
+  push:
+    branches: ['feature/**']
+permissions:
+  contents: read
+concurrency:
+  group: test-build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  quality:
+    # The gates of `make ci`, side by side.
+    strategy:
+      fail-fast: false
+      matrix:
+        gates: ['fmt-check vet tidy-check build', 'lint', 'test', 'vuln']
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with: { go-version-file: .go-version, check-latest: true }
+      - run: make ${{ matrix.gates }} TESTFLAGS=-race
+  arm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: docker.io/sunsung/pocketbook-go-sdk@sha256:41e9e59022705038d580e7d53a1975e9d92d93f17919abe6e4eaf4054543a507 # tag latest as of 2025-09-03; Dependabot does not track container digests, bump by hand
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build
+        run: >-
+          make arm LDFLAGS="-s -w
+          -X main.version=ts-test-${GITHUB_SHA::7}
+          -X main.configFile=pocketbeam-ts.cfg
+          -X main.defaultUpdateURL=https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/latest"
+        shell: bash
+      - run: mv dist/pocketbeam.app dist/pocketbeam-ts.app && ls -l dist
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with: { name: pocketbeam-ts, path: dist/pocketbeam-ts.app, if-no-files-found: error, retention-days: 30 }

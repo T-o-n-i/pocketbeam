@@ -188,6 +188,10 @@ func (a *app) runProbe() {
 		BooksDir: filepath.Join(ink.FlashDir, "Books"),
 		StateDB:  filepath.Join(ink.ConfigPath, "pocketbeam.db"),
 	})
+	if err := a.wakeNetwork(context.Background()); err != nil {
+		a.failWizard(err)
+		return
+	}
 	var err error
 	switch cfg.Backend {
 	case BackendWebDAV:

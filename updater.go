@@ -31,7 +31,7 @@ var UserAgentFn = func() string {
 // endpoint or asset host that answers https with a redirect to http
 // is refused rather than silently followed, so the binary that gets
 // installed always travelled over TLS.
-var updateClient = newHTTPClient()
+var updateClient = newHTTPClient(directDial)
 
 // Release captures the subset of a Gitea / GitHub release payload that
 // the updater needs: the tag name (treated as a semver), a direct URL to

@@ -19,7 +19,7 @@ import (
 )
 
 func main() {
-	cfgPath := flag.String("config", "/mnt/ext1/system/config/pocketbeam.cfg", "path to config file")
+	cfgPath := flag.String("config", "/mnt/ext1/system/config/"+configFile, "path to config file")
 	verbose := flag.Bool("v", false, "verbose: log every book considered")
 	yes := flag.Bool("yes", false, "skip delete-missing confirmation prompt (scripted use)")
 	shots := flag.String("screenshots", "", "render the device screens to PNG in this directory and exit (development tool)")
@@ -82,6 +82,13 @@ func main() {
 		cancel()
 		signal.Stop(sigCh)
 	}()
+
+	if t := useTailnet(cfg, *cfgPath); t != nil {
+		if err := t.Connect(ctx); err != nil {
+			die("tailscale: %v", err)
+		}
+		defer t.CloseQuickly()
+	}
 
 	res := Sync(ctx, src, store, cfg.Library, progress, opts)
 	fmt.Printf("done: %d downloaded, %d skipped, %d failed, %d deleted\n",

@@ -151,6 +151,24 @@ Two more optional top-level keys sit next to `active` and `state_db`: `check_upd
 
 You can edit this file by hand over USB if you prefer not to go through the on-device wizard.
 
+## Tailscale (this fork)
+
+This fork can reach the book server through [Tailscale](https://tailscale.com), so a sync works away from home without exposing the server to the internet. The app joins the tailnet itself, in userspace: it needs no root, no TUN device and no other app, and nothing else on the reader uses the connection.
+
+Add these keys to the top of the config file, above the first `[section]`:
+
+```ini
+tailscale          = on
+tailscale_auth_key = tskey-auth-...
+tailscale_hostname = pocketbook
+tailscale_log      = off
+```
+
+- `tailscale_auth_key` is only needed for the first connection and can be deleted afterwards. Use a one-off key with a tag, and limit that tag in the tailnet policy to the book server.
+- `host` must be an address inside the tailnet. While Tailscale is on, the app never falls back to a direct connection to the server. Update checks still go over the open internet.
+- The device's identity is stored unencrypted in `system/config/<config name>.tailscale.state`. Anyone with the reader can copy it, so remove the device in the Tailscale admin console if the reader is lost.
+- `tailscale_log = on` writes a diagnostic log next to it. It leaves out the auth key and login links, but does contain names and addresses from the tailnet. The app does not upload logs to Tailscale.
+
 ## Known limitations
 
 - **App name shows as `@pocketbeam`** in the PocketBook launcher with a generic icon. This is the PocketBook firmware's default presentation for any sideloaded app and matches KOReader's `@koreader` presentation. Customising it requires editing `/mnt/ext1/system/config/desktop/view.json` and placing BMP icons under `/mnt/ext1/applications/icons/`; that is a per-user polish step, not part of the default install.

@@ -39,7 +39,7 @@ type WebDAVSource struct {
 // own WebDAVSource; sharing the pool lets the listing reuse the probe's
 // keep-alive connection instead of paying a fresh TCP+TLS handshake per
 // source and leaving an idle connection behind for each one.
-var webdavTransport = newTransport()
+var webdavTransport = newTransport(dialServer)
 
 // extToFormat maps supported ebook/comic extensions to the OPDS-style mime
 // types the rest of pocketbeam keys on (see formatExt in sync.go).
@@ -55,7 +55,7 @@ var extToFormat = map[string]string{
 // failure the error message is short and suitable for display on the
 // device. The probe is bounded by probeTimeout on top of ctx.
 func ProbeWebDAV(ctx context.Context, host, user, pass, rootPath string) error {
-	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	ctx, cancel := context.WithTimeout(ctx, probeBudget())
 	defer cancel()
 	s := NewWebDAVSource(host, user, pass, rootPath)
 	if err := s.client(ctx).Connect(); err != nil {

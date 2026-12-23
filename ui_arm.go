@@ -69,6 +69,7 @@ type app struct {
 	update        updateState
 	libRefresh    libRefreshState
 	netStop       func()
+	tailnet       *tailnet // nil unless the config turns Tailscale on
 	layout        layout
 	// taps gates the pointer stream for every screen; see taps.go.
 	taps tapGate
@@ -129,7 +130,7 @@ func pointerPhase(s ink.PointerState) tapPhase {
 
 func newApp() *app {
 	return &app{
-		cfgPath: filepath.Join(ink.ConfigPath, "pocketbeam.cfg"),
+		cfgPath: filepath.Join(ink.ConfigPath, configFile),
 	}
 }
 
@@ -171,6 +172,7 @@ func (a *app) Init() error {
 	ink.SetKeyboardHandler(func(s string) { a.onKeyboardInput(s) })
 
 	if cfg, err := LoadConfig(a.cfgPath); err == nil {
+		a.tailnet = useTailnet(cfg, a.cfgPath)
 		if client, err := NewClient(cfg.Host, cfg.User, cfg.Pass); err == nil {
 			// Opening the store upgrades a state DB written by an older
 			// install, which rewrites every tracked book. That is a
@@ -199,6 +201,9 @@ func (a *app) Close() error {
 	// canvas.go.
 	if store := a.Store(); store != nil {
 		_ = store.Close()
+	}
+	if a.tailnet != nil {
+		a.tailnet.CloseQuickly()
 	}
 	if a.netStop != nil {
 		a.netStop()

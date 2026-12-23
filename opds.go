@@ -94,7 +94,7 @@ func NewClient(base, user, pass string) (*Client, error) {
 		Base: u,
 		User: user,
 		Pass: pass,
-		HTTP: newHTTPClient(),
+		HTTP: newHTTPClient(dialServer),
 	}, nil
 }
 
