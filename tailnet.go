@@ -160,6 +160,30 @@ func useTailnet(cfg *Config, cfgPath string) *tailnet {
 	return t
 }
 
+// joinWithKey replaces the current route with one that registers the device
+// under key. The returned func puts things back for a setup that failed; a
+// device that already used Tailscale stays on it, because the old node has
+// been closed and both share one identity.
+func joinWithKey(key, cfgPath string) (undo func()) {
+	cfg := TailscaleConfig{Enabled: true}
+	if disk, err := LoadConfig(cfgPath); err == nil {
+		cfg = disk.Tailscale
+		cfg.Enabled = true
+	}
+	cfg.AuthKey = key
+	old := serverRoute.Load()
+	if old != nil {
+		old.CloseQuickly()
+	}
+	t := newTailnet(cfg, cfgPath)
+	serverRoute.Store(t)
+	return func() {
+		if old == nil && serverRoute.CompareAndSwap(t, nil) {
+			t.CloseQuickly()
+		}
+	}
+}
+
 // Connect joins the tailnet, or returns at once when the node is already
 // connected. Errors are phrased for the device's screen, except for a
 // cancelled ctx, which is passed on.

@@ -5,6 +5,7 @@ package main
 import (
 	"errors"
 	"image"
+	"strings"
 	"testing"
 )
 
@@ -24,7 +25,14 @@ func TestDrawWizardSteps(t *testing.T) {
 		{
 			name: "welcome",
 			wiz:  wizardState{step: stepWelcome},
-			want: []string{"pocketbeam", "Wireless sync from a book server.", "OPDS catalog", "WebDAV", "Press OK or tap to begin."},
+			want: []string{"Set up your server", setupFileName, "The file is filled in", "Type it in here instead", "Quit"},
+			miss: "That did not work yet:",
+		},
+		{
+			name: "welcome after a failed attempt, opened from settings",
+			wiz:  wizardState{step: stepWelcome, err: errors.New("Username or password rejected by the server."), returnTo: screenSettings},
+			want: []string{"That did not work yet:", "Username or password rejected by the server.", "Back"},
+			miss: "Quit",
 		},
 		{
 			name: "profile name",
@@ -128,6 +136,7 @@ func TestDrawWizardLinesDoNotOverlap(t *testing.T) {
 	long := "https://library.example.com:8083/opds/a-rather-long-path-that-gets-cut"
 	for name, wiz := range map[string]wizardState{
 		"welcome":              {step: stepWelcome},
+		"welcome, long error":  {step: stepWelcome, err: errors.New(strings.Repeat("a rather long reason ", 20))},
 		"profile name":         {step: stepProfileName, name: "nextcloud", err: errors.New("profile \"nextcloud\" already exists")},
 		"backend choice":       {step: stepBackend},
 		"url entered":          {step: stepURL, url: long},

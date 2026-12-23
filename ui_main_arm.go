@@ -424,10 +424,10 @@ func (a *app) wakeNetwork(ctx context.Context) error {
 	if err := ink.ConnectDefault(); err != nil {
 		return fmt.Errorf("No Wi-Fi connection. Open Network to configure.")
 	}
-	if a.tailnet == nil {
-		return nil
+	if t := serverRoute.Load(); t != nil {
+		return t.Connect(ctx)
 	}
-	return a.tailnet.Connect(ctx)
+	return nil
 }
 
 // progressTicker refreshes the progress strip once a second while the sync

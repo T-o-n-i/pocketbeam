@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -18,6 +19,33 @@ func truncate(s string, n int) string {
 		return string(r[:n])
 	}
 	return string(r[:n-3]) + "..."
+}
+
+// wrapText breaks s between words into at most maxLines lines of up to width
+// characters. What does not fit is cut with an ellipsis.
+func wrapText(s string, width, maxLines int) []string {
+	var lines []string
+	cur := ""
+	words := strings.Fields(s)
+	for i, w := range words {
+		next := w
+		if cur != "" {
+			next = cur + " " + w
+		}
+		if cur == "" || len([]rune(next)) <= width {
+			cur = next
+			continue
+		}
+		if len(lines) == maxLines-1 {
+			return append(lines, truncate(cur+" "+strings.Join(words[i:], " "), width))
+		}
+		lines = append(lines, truncate(cur, width))
+		cur = w
+	}
+	if cur != "" {
+		lines = append(lines, truncate(cur, width))
+	}
+	return lines
 }
 
 // humanAgo renders a past time as a short phrase like "2 minutes ago",

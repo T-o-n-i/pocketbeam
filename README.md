@@ -1,4 +1,6 @@
-# pocketbeam
+# pocketbeam (Tailscale fork)
+
+> This is a fork of [haraldpdl/pocketbeam](https://github.com/haraldpdl/pocketbeam), where the app comes from. It adds two things: the reader can reach the book server through [Tailscale](#tailscale), and the server is set up in a text file on a computer instead of on the reader's keyboard. Please report problems with this version [here](https://github.com/T-o-n-i/pocketbeam/issues), not to the original project.
 
 Wireless ebook sync for PocketBook e-readers. pocketbeam runs on the reader itself: it pulls new and updated books over Wi-Fi from any OPDS server ([Calibre-Web Automated](https://github.com/crocodilestick/Calibre-Web-Automated), Calibre-Web, COPS, Calibre's content server) or any WebDAV share (Nextcloud, ownCloud, Synology) and drops them straight into the device's library. No PC in the loop after the one-time install, and every sync is an incremental diff against local state, so only what changed is downloaded.
 
@@ -15,13 +17,11 @@ Written for someone who has never sideloaded an app. Building pocketbeam yoursel
 
 ### 1. Download pocketbeam
 
-Go to the [latest release](https://github.com/haraldpdl/pocketbeam/releases/latest) and download `pocketbeam-app.zip`. Unpack it and you have one file, `pocketbeam.app`:
+Go to the [latest release](https://github.com/T-o-n-i/pocketbeam/releases/latest) and download `pocketbeam-app.zip`. Unpack it and you have one file, `pocketbeam.app`:
 
 - **Windows**: right-click the zip, "Extract All...". Explorer puts the file in a new folder called `pocketbeam-app`; the file inside it is the one you need.
 - **macOS**: double-click the zip in Finder.
 - **Linux**: `unzip pocketbeam-app.zip`.
-
-Releases up to and including `v0.5.0` predate the zip and carry only `pocketbeam.app.gz`. Unpack that one with `gunzip pocketbeam.app.gz` on Linux and macOS, or with [7-Zip](https://www.7-zip.org/) on Windows; it yields the same single `pocketbeam.app` file.
 
 The release also carries `pocketbeam.app.gz` (the copy the app's own updater downloads) and `SHA256SUMS`, which lists both of them. To check what you downloaded, put `SHA256SUMS` in the same folder and run, on Linux, `sha256sum --ignore-missing -c SHA256SUMS`: it verifies the files that are there and passes over the one you did not download. Leave the flag off only if you took both files. The digest of the unpacked `pocketbeam.app` itself is in the release notes, since GitHub will not host that file under its own name.
 
@@ -33,22 +33,24 @@ Connect the reader to the computer with the USB cable and confirm the USB connec
 
 On the reader, open Applications and tap `@pocketbeam`. Sideloaded apps are listed with a leading `@` and a generic icon; that is how the PocketBook firmware presents them (KOReader shows up as `@koreader` the same way).
 
-<img src="docs/screenshots/first-run.png" alt="The pocketbeam setup wizard at step 1 of 3, asking for the server URL, with the entered address shown below the prompt" width="300">
+<img src="docs/screenshots/first-run.png" alt="The setup screen: four steps for filling in pocketbeam-setup.txt on a computer, and the buttons The file is filled in, Type it in here instead and Quit" width="300">
 
-The setup wizard asks, in order:
+pocketbeam puts a file called `pocketbeam-setup.txt` at the top of the reader's drive, next to the `Books` folder:
 
-1. **Server type**: Calibre-Web / OPDS, or WebDAV / Nextcloud.
-2. **Server URL**: e.g. `http://library.lan:8083` for OPDS (a path prefix such as `https://example.com/calibre` is fine), or `https://nc.example.com/remote.php/dav/files/alice` for WebDAV.
-3. **Username**.
-4. **Password**.
+1. Connect the reader to the computer again and open `pocketbeam-setup.txt` in a text editor.
+2. Fill in `host`, `user` and `password`. The host looks like `http://library.lan:8083` for Calibre-Web and other OPDS catalogs (a path prefix such as `https://example.com/calibre` is fine), or `https://nc.example.com/remote.php/dav/files/alice` for WebDAV. For WebDAV also change `backend` to `webdav`.
+3. If the server is only reachable through Tailscale, add an auth key; see [Tailscale](#tailscale).
+4. Save the file, eject the reader and open pocketbeam. If it is still open, tap **The file is filled in**.
 
-It then tests the connection and, on success, lands on the sync screen; tap **Sync Now**. On failure it names the problem (bad URL, wrong credentials, server unreachable, ...) and offers a retry.
+pocketbeam then connects the Wi-Fi, tests the connection and lands on the sync screen; tap **Sync Now**. The setup file is deleted at that point, because your password is in it. If something is wrong, the screen says what, and the file stays for you to correct.
+
+**Type it in here instead** asks for the same details on the reader's own keyboard, except for the Tailscale key.
 
 <img src="docs/screenshots/main-first-run.png" alt="The pocketbeam sync screen as it looks before the first sync: the server address and All books in the header, Not yet synced, the Sync Now button, and the Network / Settings / Quit row" width="300"> <img src="docs/screenshots/main-syncing.png" alt="The same screen during a sync: the button reads Stop and a progress strip shows the book counter, elapsed time, a progress bar and the title being downloaded" width="300">
 
-The sync screen as it looks straight after the wizard, and while a sync runs. During a sync the button reads **Stop**, and the strip below it counts the books and names the one being downloaded. The first run fetches everything that matches your selection, so it is the long one; later runs download only what changed.
+The sync screen as it looks straight after the setup, and while a sync runs. During a sync the button reads **Stop**, and the strip below it counts the books and names the one being downloaded. The first run fetches everything that matches your selection, so it is the long one; later runs download only what changed.
 
-Books are stored in `Books/default` on the reader's internal storage. Each extra server profile you add later gets a folder named after the profile (see [Usage](#usage)). After the download finishes, pocketbeam runs the stock library scanner so the new books appear in Library.
+Books are stored in `Books/pocketbeam` on the reader's internal storage, or in `Books/<name>` if you changed `profile` in the setup file. Each extra server you add later gets a folder of its own (see [Usage](#usage)). After the download finishes, pocketbeam runs the stock library scanner so the new books appear in Library.
 
 ### 4. Updates
 
@@ -72,14 +74,14 @@ Connect over USB and delete `applications/pocketbeam.app`. To remove its setting
 
 ## Usage
 
-The screens are pictured in the install guide above: the wizard and the sync screen, before and during a sync, in [Start it for the first time](#3-start-it-for-the-first-time); the sync screen with an update waiting and Settings in [Updates](#4-updates). The two pickers, the screens a sync raises on its own, and the profile screens are below; the update screen is in [Updates and privacy](#updates-and-privacy). Every image in this README is rendered from the app's own drawing code (`make screenshots`), so they stay in step with it.
+The screens are pictured in the install guide above: the setup and the sync screen, before and during a sync, in [Start it for the first time](#3-start-it-for-the-first-time); the sync screen with an update waiting and Settings in [Updates](#4-updates). The two pickers, the screens a sync raises on its own, and the profile screens are below; the update screen is in [Updates and privacy](#updates-and-privacy). Every image in this README is rendered from the app's own drawing code (`make screenshots`), so they stay in step with it.
 
 The main screen has four actions:
 
 - **Sync Now**: connects the Wi-Fi (wakes the radio if asleep), probes the server, then pulls the configured catalog (all books by default, or one or more filters / folders that you picked) and downloads everything that is new or updated since the last sync. Before downloads start, pocketbeam tallies what the run will transfer against the free space on the device; if the new books wouldn't fit, it shows a prompt with the shortfall and lets you cancel or proceed anyway. (Partial syncs are safe: the device just stops writing when the disk fills up.) Progress shows the current book counter, a live elapsed-time indicator, and the book title being downloaded. Already-synced books skip instantly. While a sync is in flight the same button reads **Stop**; tapping it halts the run cleanly at any stage, including the server probe and catalog listing (books already downloaded stay, the in-flight `.part` file is left for the next sync's stale-sweep to remove).
 - **Network**: opens the PocketBook system network dialog so you can switch Wi-Fi networks or re-enable Wi-Fi if you had it off.
 - **Settings**: five rows.
-    - **Server**: shows the active server URL; tap it to re-run the wizard for the active profile.
+    - **Server**: shows the active server URL; tap it to set up the active profile again, through a new `pocketbeam-setup.txt` or on the reader.
     - **Profile**: shows the active profile's name; tap it for the profile list, paginated with Prev / Next like the pickers. Tap a profile to open its panel, where "Make active" switches to it and "Delete this profile" (tap twice) removes it; "Add new server" creates another (one device can sync from a home CWA, a friend's Nextcloud, and a public OPDS server, each as its own profile).
     - **Sync filter** (OPDS) / **Sync folder** (WebDAV): opens the picker. For OPDS, drills through the catalog's subsections; tapping a row descends, "Add this level" accumulates a selection, and "Done" saves the set. Empty subsections (opds:count = 0) are hidden, long lists paginate with Prev / Next. Each level fetch is capped at two minutes; a server that stops answering shows "Server did not respond in time." instead of loading forever. For WebDAV it drills through server directories the same way, under the same cap. The "< Back to ..." row at the top stays tappable while a level is loading and after a failed fetch, so a slow or flaky connection costs one level instead of the whole drill-down.
     - **Delete missing**: opt-in toggle. When on, every sync ends with a confirmation prompt listing books no longer on the server; tap Delete or Keep. Changing what a profile syncs (server, filters, folder) skips the prompt for one run, so widening or narrowing a selection never proposes the books you just excluded; each profile remembers what it last synced on its own, so switching between profiles does not skip it.
@@ -100,11 +102,11 @@ The space warning comes before any download and only when the run would not fit;
 
 The profile list and the panel one profile opens into. The active profile is the one marked **Active**; every row opens a panel, and a profile that is not the active one offers **Make active** above the delete.
 
-Books land under `/mnt/ext1/Books/<profile name>/<Author>/<Title>.<ext>` (`Books/default` on a fresh install, since the first profile is not named on screen) and show up in the device's library after the next library refresh. If a second, different book resolves to the same author and title (another edition, or a same-named file in another WebDAV folder), its filename gets a short `[xxxxxxxx]` tag so the two never share one file.
+Books land under `/mnt/ext1/Books/<profile name>/<Author>/<Title>.<ext>` (`Books/pocketbeam` on a fresh install) and show up in the device's library after the next library refresh. If a second, different book resolves to the same author and title (another edition, or a same-named file in another WebDAV folder), its filename gets a short `[xxxxxxxx]` tag so the two never share one file.
 
 ## Status
 
-Early but working. The first-run wizard, main sync screen, settings, OPDS feed picker (nested + multi-select), WebDAV directory picker, and multi-server profile switcher all run under InkView on device. Primary development happens on a PocketBook Era Color (1264x1680); the layout scales for smaller panels (Touch HD, Touch Lux 5, InkPad X) via a three-tier width heuristic.
+Early but working. The setup, main sync screen, settings, OPDS feed picker (nested + multi-select), WebDAV directory picker, and multi-server profile switcher all run under InkView on device. Primary development happens on a PocketBook Era Color (1264x1680); the layout scales for smaller panels (Touch HD, Touch Lux 5, InkPad X) via a three-tier width heuristic.
 
 For OPDS servers, pocketbeam auto-detects whether the endpoint is Calibre-Web / Calibre-Web Automated and enables a fast path (shelf filters and a single-request "all books" listing) when it is. Against other OPDS servers (Calibre's built-in content server, COPS, Audiobookshelf's OPDS feed, etc.) it falls back to a generic recursive walker that navigates the catalog's subsections; all books still sync, just via more HTTP requests. If any subsection fails to load, the listing is aborted and the sync reports the error instead of working from a partial catalog (which would otherwise make delete-missing propose the unreachable books for deletion).
 
@@ -114,7 +116,7 @@ The stock OPDS catalog browser is regionally gated; on the German-market firmwar
 
 ## Configuration file
 
-For power users only. The wizard writes the config to `/mnt/ext1/system/config/pocketbeam.cfg`. The file uses `[section]` headers so multiple server profiles live side-by-side:
+For power users only. The setup writes the config to `/mnt/ext1/system/config/pocketbeam.cfg`. Windows and macOS hide the `system` folder; on a Mac, Cmd+Shift+. shows it in the Finder. The file uses `[section]` headers so multiple server profiles live side-by-side:
 
 ```ini
 active   = home
@@ -141,7 +143,7 @@ library  = /mnt/ext1/Books/nas
 path     = /Books/Fiction
 ```
 
-The wizard derives `library` from the profile name, filtered for characters the device's storage cannot take and suffixed with `-2`, `-3`, ... if the folder already belongs to another profile (compared the way the device's storage compares them, so `Books/CWA`, `Books/cwa` and `Books/cwa/` all count as one folder), so two profiles never share a folder. "Add new server" also refuses a name another profile already uses, which would otherwise repoint that profile at a new folder and leave its books behind. The first run does not ask for a name: a fresh install becomes `[default]` with `Books/default`, and only profiles added later with "Add new server" carry a name you chose (hence `home` and `nas` above). The derivation happens only when a profile is created: profiles set up by an earlier version keep their existing `Books/CWA` or `Books/WebDAV` folder, and re-entering the server details from Settings leaves that path (and the profile's filters, sub-directory and delete-missing setting) alone. Edit this key by hand to move a library and move the files with it; a book whose file is not in the configured folder is downloaded again on the next sync.
+The setup derives `library` from the profile name, filtered for characters the device's storage cannot take and suffixed with `-2`, `-3`, ... if the folder already belongs to another profile (compared the way the device's storage compares them, so `Books/CWA`, `Books/cwa` and `Books/cwa/` all count as one folder), so two profiles never share a folder. A setup file that names an existing profile changes that profile's server and keeps its folder. A fresh install becomes `[pocketbeam]` with `Books/pocketbeam` unless you choose another name. The derivation happens only when a profile is created: profiles set up by an earlier version keep their existing `Books/CWA` or `Books/WebDAV` folder, and re-entering the server details from Settings leaves that path (and the profile's filters, sub-directory and delete-missing setting) alone. Edit this key by hand to move a library and move the files with it; a book whose file is not in the configured folder is downloaded again on the next sync.
 
 `filter_href` / `filter_name` can repeat to sync more than one feed per profile; books are deduped by UUID across the union. `state_db` is global and shared by every profile, but what it tracks is one entry per library and book, not one per book: a profile only ever sees, skips and re-downloads the books in its own library, and the book count on the main screen is that library's. Two profiles whose servers hand out the same identity (WebDAV identities are derived from the file path, and two servers can host the same path) therefore each download their own copy, each skip their own copy from then on, and each can drop their own copy when it disappears from their server, leaving the other profile's untouched.
 
@@ -149,25 +151,31 @@ Each entry also records the profile that downloaded it, and delete-missing only 
 
 Two more optional top-level keys sit next to `active` and `state_db`: `check_updates = off` disables the weekly update check, and `update_url = https://...` points the checker at another release endpoint (a GitHub or Gitea releases API URL works, as does anything that serves the same JSON shape). `check_updates` is what the Settings toggle writes; `update_url` is file-only and is preserved when the app rewrites the config.
 
-You can edit this file by hand over USB if you prefer not to go through the on-device wizard.
+You can also edit this file by hand over USB. If pocketbeam cannot read it afterwards, the setup screen says why.
 
-## Tailscale (this fork)
+## Tailscale
 
-This fork can reach the book server through [Tailscale](https://tailscale.com), so a sync works away from home without exposing the server to the internet. The app joins the tailnet itself, in userspace: it needs no root, no TUN device and no other app, and nothing else on the reader uses the connection.
+pocketbeam can reach the book server through [Tailscale](https://tailscale.com), so a sync works away from home without exposing the server to the internet. The app joins the tailnet itself, in userspace: it needs no root, no TUN device and no other app, and nothing else on the reader uses the connection. It has been tested on a PocketBook Verse Pro.
 
-Add these keys to the top of the config file, above the first `[section]`:
+1. In the Tailscale admin console, create a tag for the reader and allow it to reach the book server and nothing else.
+2. Generate an auth key with that tag. Leave **Reusable** and **Ephemeral** off.
+3. Enter the key as `tailscale_auth_key` in `pocketbeam-setup.txt`, and as `host` an address of the server inside the tailnet.
+
+The key registers the reader once and is not kept. The first connection can take a minute and a half.
+
+- While Tailscale is on, the app never falls back to a direct connection to the server. Update checks still go over the open internet.
+- **If the reader is lost, remove it under Machines in the admin console.** Its identity and the server password are stored unencrypted in `system/config`, so anyone with the reader can use them until then.
+- The app does not upload logs to Tailscale.
+
+The config file has these keys for it, above the first `[section]`:
 
 ```ini
 tailscale          = on
-tailscale_auth_key = tskey-auth-...
 tailscale_hostname = pocketbook
 tailscale_log      = off
 ```
 
-- `tailscale_auth_key` is only needed for the first connection and can be deleted afterwards. Use a one-off key with a tag, and limit that tag in the tailnet policy to the book server.
-- `host` must be an address inside the tailnet. While Tailscale is on, the app never falls back to a direct connection to the server. Update checks still go over the open internet.
-- The device's identity is stored unencrypted in `system/config/<config name>.tailscale.state`. Anyone with the reader can copy it, so remove the device in the Tailscale admin console if the reader is lost.
-- `tailscale_log = on` writes a diagnostic log next to it. It leaves out the auth key and login links, but does contain names and addresses from the tailnet. The app does not upload logs to Tailscale.
+`tailscale_log = on` writes a diagnostic log to `system/config/pocketbeam.tailscale.log`. It leaves out the auth key and login links, but does contain names and addresses from the tailnet. `tailscale_auth_key` works here as well, and `tailscale_control_url` points the app at a control server of your own.
 
 ## Known limitations
 
@@ -189,11 +197,11 @@ pocketbeam checks for new releases so you don't have to re-sideload manually. Th
 
 The Updates screen, reached from **Check for updates** in Settings: what a waiting release offers, and the download it starts. Leaving the screen mid-download does not stop it, and the install is only performed once the whole file has been verified against the digest in the release notes.
 
-The update check is a single HTTPS GET to `https://pocketbeam.shinyredapples.com/releases/latest`, the endpoint compiled into the released binaries, or to whatever `update_url` you set in the config.
+The update check is a single HTTPS GET to `https://api.github.com/repos/T-o-n-i/pocketbeam/releases/latest`, the endpoint compiled into the released binaries, or to whatever `update_url` you set in the config.
 
 To disable all automatic update checks, open **Check for updates** in Settings, then tap the **Automatic update checks** row (it reads "Check once a week" when on) to flip it off. Manual "Check for updates" remains available on that screen even when automatic checks are disabled. Power users can also set `check_updates = off` at the top of `pocketbeam.cfg`.
 
-The only outbound HTTP traffic pocketbeam ever initiates is (a) OPDS / WebDAV requests to your configured server, (b) the update check described above, (c) the release binary download when you tap Install.
+The only outbound HTTP traffic pocketbeam ever initiates is (a) OPDS / WebDAV requests to your configured server, (b) the update check described above, (c) the release binary download when you tap Install, (d) if you turned it on, the Tailscale connection: its coordination server, its relays and your own devices.
 
 Installs are verified: the downloaded binary must match the `sha256:` digest published in the release notes, and a release that publishes no digest is refused rather than installed unverified. Redirects from `https://` to `http://` are refused for the update check and the download, as they are for OPDS and WebDAV requests.
 
@@ -209,7 +217,7 @@ docker run --rm -v "$PWD":/app -w /app sunsung/pocketbook-go-sdk:latest \
     -o pocketbeam.app .
 ```
 
-The stripped binary is about 8 MB. The `-X main.version=...` flag bakes the current git tag into the binary; the on-device updater compares that against the latest published release to decide whether to offer an upgrade. A bare `go build` without the flag leaves the version as `dev`, which the updater treats as older than any tagged release (so the updater is always willing to replace a dev build with a real release). Copy the result onto the device the same way as a downloaded release, see [Install on your PocketBook](#install-on-your-pocketbook).
+The stripped binary is about 23 MB, most of it Tailscale. The `-X main.version=...` flag bakes the current git tag into the binary; the on-device updater compares that against the latest published release to decide whether to offer an upgrade. A bare `go build` without the flag leaves the version as `dev`, which the updater treats as older than any tagged release (so the updater is always willing to replace a dev build with a real release). Copy the result onto the device the same way as a downloaded release, see [Install on your PocketBook](#install-on-your-pocketbook).
 
 ### Quality gates
 

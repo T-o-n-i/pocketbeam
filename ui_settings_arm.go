@@ -71,19 +71,10 @@ func (a *app) settingsPointer(e ink.PointerEvent) bool {
 	return false
 }
 
-// startChangeInfo re-enters the wizard to replace server URL, username, and
-// password. On success, the existing store and client are closed and swapped
-// for new ones against the updated config; the recorded returnTo sends the
-// Back key back to Settings instead of out of the app.
+// startChangeInfo opens the server setup for the active profile. On success,
+// the existing store and client are closed and swapped for new ones against
+// the updated config; the recorded returnTo sends the Back key back to
+// Settings instead of out of the app.
 func (a *app) startChangeInfo() {
-	a.UpdateWizard(func(w *wizardState) {
-		w.step = stepURL
-		w.err = nil
-		w.url = ""
-		w.user = ""
-		w.pass = ""
-		w.returnTo = screenSettings
-	})
-	a.SetScreen(screenFirstRun)
-	ink.OpenKeyboard("https://library.example.com:8083", 512)
+	a.openSetup(wizardState{returnTo: screenSettings})
 }

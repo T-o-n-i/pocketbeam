@@ -5,11 +5,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	ink "github.com/dennwc/inkview"
@@ -69,7 +71,7 @@ type app struct {
 	update        updateState
 	libRefresh    libRefreshState
 	netStop       func()
-	tailnet       *tailnet // nil unless the config turns Tailscale on
+	keyboard      keyboardQueue
 	layout        layout
 	// taps gates the pointer stream for every screen; see taps.go.
 	taps tapGate
@@ -171,8 +173,13 @@ func (a *app) Init() error {
 
 	ink.SetKeyboardHandler(func(s string) { a.onKeyboardInput(s) })
 
-	if cfg, err := LoadConfig(a.cfgPath); err == nil {
-		a.tailnet = useTailnet(cfg, a.cfgPath)
+	// A form that was filled in on a computer is picked up right away. On a
+	// reader that quits its apps when it is plugged in, this start is the
+	// first chance to do so.
+	formWaiting := setupFileTouched(setupPath())
+	cfg, err := LoadConfig(a.cfgPath)
+	if err == nil {
+		useTailnet(cfg, a.cfgPath)
 		if client, err := NewClient(cfg.Host, cfg.User, cfg.Pass); err == nil {
 			// Opening the store upgrades a state DB written by an older
 			// install, which rewrites every tracked book. That is a
@@ -187,12 +194,24 @@ func (a *app) Init() error {
 					go a.backgroundUpdateCheck()
 				}
 				a.SetScreen(screenMain)
+				if formWaiting {
+					a.openSetup(wizardState{returnTo: screenSettings})
+					a.startFileSetup()
+				}
 				return nil
 			}
 		}
 	}
-	a.SetScreen(screenFirstRun)
-	a.UpdateWizard(func(w *wizardState) { w.step = stepWelcome })
+	var w wizardState
+	if err != nil && !os.IsNotExist(err) {
+		// The config file is there but unusable, usually after an edit by
+		// hand. Say what is wrong with it instead of just starting over.
+		w.err = errors.New(strings.ReplaceAll(err.Error(), a.cfgPath, filepath.Base(a.cfgPath)))
+	}
+	a.openSetup(w)
+	if formWaiting {
+		a.startFileSetup()
+	}
 	return nil
 }
 
@@ -202,8 +221,8 @@ func (a *app) Close() error {
 	if store := a.Store(); store != nil {
 		_ = store.Close()
 	}
-	if a.tailnet != nil {
-		a.tailnet.CloseQuickly()
+	if t := serverRoute.Load(); t != nil {
+		t.CloseQuickly()
 	}
 	if a.netStop != nil {
 		a.netStop()
@@ -219,6 +238,9 @@ func (a *app) Close() error {
 // freshly cleared screen.
 func (a *app) Draw() {
 	a.DrawFull(func() { a.drawCurrentScreen(deviceCanvas) })
+	if r, ok := a.keyboard.take(); ok {
+		ink.OpenKeyboard(r.title, r.maxLen)
+	}
 }
 
 func (a *app) drawCurrentScreen(c Canvas) {
@@ -289,16 +311,14 @@ func (a *app) Key(e ink.KeyEvent) bool {
 			a.answerSpace(false)
 			return true
 		}
+		if cur == screenFirstRun {
+			a.leaveWizard()
+			return true
+		}
 		to, ok := backTarget(cur, wiz)
 		if !ok {
 			ink.Exit()
 			return true
-		}
-		if cur == screenFirstRun {
-			// Leaving the reused wizard discards the half-entered server
-			// details, so the next visit starts clean and the password
-			// typed for an abandoned attempt does not linger.
-			a.UpdateWizard(func(w *wizardState) { *w = wizardState{} })
 		}
 		a.SetScreen(to)
 		ink.Repaint()

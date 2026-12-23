@@ -252,7 +252,7 @@ func profileAfterProbe(cfgPath string, cur *Config, in probeInput) *Config {
 // on and the config hasn't overridden it via update_url. It is a var so a
 // build can point it elsewhere with
 // -ldflags "-X main.defaultUpdateURL=https://host/path".
-var defaultUpdateURL = "https://pocketbeam.shinyredapples.com/releases/latest"
+var defaultUpdateURL = "https://api.github.com/repos/T-o-n-i/pocketbeam/releases/latest"
 
 // Config represents the currently-active profile's fields, plus its name.
 // The on-disk file can hold multiple profiles as [sections]; LoadConfig
@@ -506,6 +506,24 @@ func SaveConfig(path string, c *Config) error {
 		doc.order = append(doc.order, profile)
 	}
 	doc.sections[profile] = profileToKV(c)
+	return writeDoc(path, doc)
+}
+
+// EnableTailscale switches Tailscale on in the config file. The auth key is
+// not stored: by the time this is called it has done its job, and the
+// device is known by the identity in its state file.
+func EnableTailscale(path string) error {
+	doc, err := parseDoc(path)
+	if err != nil {
+		return err
+	}
+	rows := []kvLine{{"tailscale", "on"}}
+	for _, kv := range doc.tailscale {
+		if kv.key != "tailscale" && kv.key != "tailscale_auth_key" {
+			rows = append(rows, kv)
+		}
+	}
+	doc.tailscale = rows
 	return writeDoc(path, doc)
 }
 

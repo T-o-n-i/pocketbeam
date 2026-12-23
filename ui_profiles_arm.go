@@ -166,9 +166,7 @@ func (a *app) deleteProfileByName(name string) {
 		// to the wizard. The store stays on disk until the user sets up
 		// a new profile pointing at a (possibly new) StateDB path.
 		a.ClearSession()
-		a.UpdateWizard(func(w *wizardState) { *w = wizardState{step: stepWelcome} })
-		a.SetScreen(screenFirstRun)
-		ink.Repaint()
+		a.openSetup(wizardState{})
 		return
 	}
 	if wasActive {
@@ -200,17 +198,11 @@ func (a *app) reloadActiveConfig() {
 	a.refreshMainStats()
 }
 
-// startAddProfile enters the wizard in "add-profile" mode: the first
-// step asks for the new profile's name, then the normal URL / user /
-// pass flow runs. Saving creates the new section and marks it active;
-// the recorded returnTo sends the Back key back to the profile list
-// instead of out of the app.
+// startAddProfile opens the server setup for one more profile. Saving
+// creates the new section and marks it active; the recorded returnTo sends
+// the Back key back to the profile list instead of out of the app.
 func (a *app) startAddProfile() {
-	a.UpdateWizard(func(w *wizardState) {
-		*w = wizardState{step: stepProfileName, addProfile: true, returnTo: screenProfileList}
-	})
-	a.SetScreen(screenFirstRun)
-	ink.OpenKeyboard("new-profile-name", 40)
+	a.openSetup(wizardState{addProfile: true, returnTo: screenProfileList})
 }
 
 // ---------- Profile detail ----------

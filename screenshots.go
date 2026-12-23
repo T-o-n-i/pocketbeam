@@ -45,7 +45,7 @@ func screenshots() []screenshot {
 		{"main-first-run", func(c Canvas, l layout) { drawMain(c, l, mainFirstRunView()) }},
 		{"main", func(c Canvas, l layout) { drawMain(c, l, mainIdleView()) }},
 		{"main-syncing", func(c Canvas, l layout) { drawMain(c, l, mainSyncingView()) }},
-		{"first-run", func(c Canvas, l layout) { drawWizard(c, l, wizardURLView()) }},
+		{"first-run", func(c Canvas, l layout) { drawWizard(c, l, wizardState{step: stepWelcome}) }},
 		{"settings", func(c Canvas, l layout) { drawSettings(c, l, settingsFixtureView()) }},
 		{"feed-picker", func(c Canvas, l layout) { drawPicker(c, l, feedPickerFixtureView()) }},
 		{"dir-picker", func(c Canvas, l layout) { drawPicker(c, l, dirPickerFixtureView()) }},
@@ -118,13 +118,6 @@ func mainSyncingView() mainView {
 		elapsed: 42 * time.Second,
 	}
 	return v
-}
-
-// wizardURLView is the first-run wizard at the server-URL step with an
-// address already entered, the step that shows what setting pocketbeam
-// up asks for.
-func wizardURLView() wizardState {
-	return wizardState{step: stepURL, url: screenshotHost}
 }
 
 // settingsFixtureView is the settings list of a configured OPDS profile,

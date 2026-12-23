@@ -1,24 +1,34 @@
-// First-run wizard: profile name, backend choice, URL / user / password
-// entry, and the connection probe that writes the first config. The
-// wizard's state lives in appState (the probe runs on its own goroutine);
-// the drawing is in ui_wizard.go.
+// Server setup: from the form in setupfile.go or typed in on the device
+// (profile name, backend choice, URL / user / password), followed by the
+// connection probe that writes the config. The wizard's state lives in
+// appState (the probe runs on its own goroutine); the drawing is in
+// ui_wizard.go.
 
 package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log"
+	"os"
 	"path/filepath"
+	"strings"
+	"time"
 
 	ink "github.com/dennwc/inkview"
 )
+
+// keyboardDelay lets the event that asked for a keyboard play out before it
+// opens: the previous keyboard closing, the finger leaving the panel, the
+// repaint.
+const keyboardDelay = 400 * time.Millisecond
 
 func (a *app) wizardKey(e ink.KeyEvent) bool {
 	switch a.Wizard().step {
 	case stepWelcome:
 		if e.Key == ink.KeyOk || e.Key == ink.KeyNext {
-			a.setWizardStep(stepBackend)
-			ink.Repaint()
+			a.startFileSetup()
 			return true
 		}
 	case stepBackend:
@@ -34,7 +44,7 @@ func (a *app) wizardKey(e ink.KeyEvent) bool {
 		}
 	case stepProfileName:
 		if e.Key == ink.KeyOk {
-			ink.OpenKeyboard("new-profile-name", 40)
+			a.askText("new-profile-name", 40)
 			return true
 		}
 	case stepError:
@@ -55,9 +65,17 @@ func (a *app) wizardPointer(e ink.PointerEvent) bool {
 	wiz := a.Wizard()
 	switch wiz.step {
 	case stepWelcome:
-		a.setWizardStep(stepBackend)
-		ink.Repaint()
-		return true
+		switch {
+		case e.Point.In(a.layout.profileUpperAction):
+			a.startFileSetup()
+			return true
+		case e.Point.In(a.layout.profileAction):
+			a.startTyping()
+			return true
+		case e.Point.In(a.layout.backButton):
+			a.leaveWizard()
+			return true
+		}
 	case stepBackend:
 		if e.Point.In(a.layout.wizardOPDSRow) {
 			a.pickBackend(BackendOPDS)
@@ -68,7 +86,7 @@ func (a *app) wizardPointer(e ink.PointerEvent) bool {
 			return true
 		}
 	case stepProfileName:
-		ink.OpenKeyboard("new-profile-name", 40)
+		a.askText("new-profile-name", 40)
 		return true
 	case stepError:
 		a.startURLEntry()
@@ -88,23 +106,90 @@ func (a *app) pickBackend(b string) {
 	a.startURLEntry()
 }
 
+// setupPath is where the setup form lies: the top of the drive the reader
+// shows on a computer.
+func setupPath() string { return filepath.Join(ink.FlashDir, setupFileName) }
+
+// openSetup shows the first setup screen for w and puts the form it talks
+// about on the drive.
+func (a *app) openSetup(w wizardState) {
+	w.step = stepWelcome
+	form := setupInput{Profile: firstProfileName}
+	if w.addProfile {
+		form.Profile = freeProfileName(a.cfgPath)
+	} else if cur := resolveProfileForProbe(a.cfgPath, a.Config(), false); cur != nil {
+		form.Profile, form.Backend = cur.Profile, cur.Backend
+	}
+	if err := writeSetupTemplate(setupPath(), form); err != nil {
+		log.Printf("setup file: %v", err)
+		w.err = errors.New("Could not create the setup file on the reader.")
+	}
+	a.UpdateWizard(func(cur *wizardState) { *cur = w })
+	a.SetScreen(screenFirstRun)
+	ink.Repaint()
+}
+
+// startTyping moves on to entering the server on the device. A profile
+// being edited keeps its name and backend, so only a new one is asked.
+func (a *app) startTyping() {
+	w := a.Wizard()
+	switch {
+	case w.addProfile:
+		a.setWizardStep(stepProfileName)
+		ink.Repaint()
+		a.askText("new-profile-name", 40)
+	case w.returnTo == screenSettings:
+		a.startURLEntry()
+	default:
+		a.setWizardStep(stepBackend)
+		ink.Repaint()
+	}
+}
+
+// leaveWizard answers Back: to the screen the wizard was opened from, or
+// out of the app when no server is set up yet.
+func (a *app) leaveWizard() {
+	a.keyboard.cancel()
+	to, ok := backTarget(screenFirstRun, a.Wizard())
+	if !ok {
+		ink.Exit()
+		return
+	}
+	removeUntouchedSetupFile(setupPath())
+	// Discard the half-entered server details, so the next visit starts
+	// clean and the password typed for an abandoned attempt does not
+	// linger.
+	a.UpdateWizard(func(w *wizardState) { *w = wizardState{} })
+	a.SetScreen(to)
+	ink.Repaint()
+}
+
+// askText opens the on-screen keyboard shortly; see keyboardQueue.
+func (a *app) askText(title string, maxLen int) {
+	if !a.keyboard.ask(keyboardRequest{title: title, maxLen: maxLen}) {
+		return
+	}
+	time.AfterFunc(keyboardDelay, func() {
+		a.keyboard.release()
+		ink.Repaint()
+	})
+}
+
 // setWizardStep advances the wizard without changing anything else.
 func (a *app) setWizardStep(step wizardStep) {
 	a.UpdateWizard(func(w *wizardState) { w.step = step })
 }
 
 // reopenKeyboardForStep pops the right keyboard for the current wizard step.
-// Used when OpenKeyboard called directly from a keyboard handler races and
-// the chained keyboard does not actually appear, so the user taps the screen
-// or presses OK to request it explicitly.
+// For a user who closed it, or on whose device it did not appear.
 func (a *app) reopenKeyboardForStep() {
 	switch a.Wizard().step {
 	case stepURL:
-		ink.OpenKeyboard(a.urlHint(), 512)
+		a.askText(a.urlHint(), 512)
 	case stepUser:
-		ink.OpenKeyboard("Username", 128)
+		a.askText("Username", 128)
 	case stepPass:
-		ink.OpenKeyboard("Password", 128)
+		a.askText("Password", 128)
 	}
 }
 
@@ -113,7 +198,8 @@ func (a *app) startURLEntry() {
 		w.step = stepURL
 		w.err = nil
 	})
-	ink.OpenKeyboard(a.urlHint(), 512)
+	ink.Repaint()
+	a.askText(a.urlHint(), 512)
 }
 
 func (a *app) urlHint() string {
@@ -129,7 +215,7 @@ func (a *app) onKeyboardInput(text string) {
 	case stepProfileName:
 		name := sanitizeProfileName(text)
 		if name == "" {
-			ink.OpenKeyboard("new-profile-name", 40)
+			a.askText("new-profile-name", 40)
 			return
 		}
 		if profileNameTaken(a.cfgPath, name) {
@@ -138,7 +224,7 @@ func (a *app) onKeyboardInput(text string) {
 			// orphaning the books it already downloaded.
 			a.UpdateWizard(func(w *wizardState) { w.err = fmt.Errorf("profile %q already exists", name) })
 			ink.Repaint()
-			ink.OpenKeyboard("new-profile-name", 40)
+			a.askText("new-profile-name", 40)
 			return
 		}
 		a.UpdateWizard(func(w *wizardState) {
@@ -148,17 +234,26 @@ func (a *app) onKeyboardInput(text string) {
 		})
 		ink.Repaint()
 	case stepURL:
+		text = strings.TrimSpace(text)
+		if text == "" {
+			// The keyboard was closed without an entry; the screen offers
+			// to open it again.
+			ink.Repaint()
+			return
+		}
 		a.UpdateWizard(func(w *wizardState) {
 			w.url = text
 			w.step = stepUser
 		})
-		ink.OpenKeyboard("Username", 128)
+		ink.Repaint()
+		a.askText("Username", 128)
 	case stepUser:
 		a.UpdateWizard(func(w *wizardState) {
-			w.user = text
+			w.user = strings.TrimSpace(text)
 			w.step = stepPass
 		})
-		ink.OpenKeyboard("Password", 128)
+		ink.Repaint()
+		a.askText("Password", 128)
 	case stepPass:
 		a.UpdateWizard(func(w *wizardState) {
 			w.pass = text
@@ -169,65 +264,110 @@ func (a *app) onKeyboardInput(text string) {
 	}
 }
 
-// runProbe probes the server and transitions the UI on success or failure.
-// Runs on its own goroutine, so it reads the entered details as one
-// snapshot and publishes every result through the appState accessors.
-// The config to be written is assembled before the probe so the probe
-// tests exactly the backend and credentials that get saved; resolving
-// the profile being edited (and merging it) lives in config.go, where
-// amd64 tests can reach it.
+// runProbe tries out the details typed in on the device. It runs on its own
+// goroutine, so it reads them as one snapshot. The config to be written is
+// assembled before the probe so the probe tests exactly the backend and
+// credentials that get saved; resolving the profile being edited (and
+// merging it) lives in config.go, where amd64 tests can reach it.
 func (a *app) runProbe() {
 	in := a.Wizard()
 	cur := resolveProfileForProbe(a.cfgPath, a.Config(), in.addProfile)
+	name := in.name
+	if cur == nil && name == "" {
+		name = firstProfileName
+	}
+	err := a.applySetup(cur, setupInput{
+		Profile: name,
+		Backend: in.backend,
+		Host:    in.url,
+		User:    in.user,
+		Pass:    in.pass,
+	})
+	if err != nil {
+		a.failWizard(stepError, err)
+	}
+}
+
+// startFileSetup tries out the setup form.
+func (a *app) startFileSetup() {
+	a.UpdateWizard(func(w *wizardState) {
+		w.step = stepTesting
+		w.err = nil
+		w.url = ""
+	})
+	ink.Repaint()
+	go a.runFileSetup()
+}
+
+func (a *app) runFileSetup() {
+	in, err := readSetupFile(setupPath())
+	if err == nil {
+		if in.Profile == "" {
+			in.Profile = firstProfileName
+		}
+		a.UpdateWizard(func(w *wizardState) { w.url = in.Host })
+		ink.Repaint()
+		var cur *Config
+		if cur, err = profileForSetup(a.cfgPath, a.Config(), in.Profile); err == nil {
+			err = a.applySetup(cur, in)
+		}
+	}
+	if err != nil {
+		a.failWizard(stepWelcome, err)
+	}
+}
+
+// applySetup tests the connection to a server and, if that works, saves it
+// and makes it the active one. cur is the stored profile being changed, or
+// nil for a new one.
+func (a *app) applySetup(cur *Config, in setupInput) error {
+	if cur != nil {
+		in.Profile = cur.Profile
+	}
 	cfg := profileAfterProbe(a.cfgPath, cur, probeInput{
-		Profile:  in.name,
-		Backend:  in.backend,
-		Host:     in.url,
-		User:     in.user,
-		Pass:     in.pass,
+		Profile:  in.Profile,
+		Backend:  in.Backend,
+		Host:     in.Host,
+		User:     in.User,
+		Pass:     in.Pass,
 		BooksDir: filepath.Join(ink.FlashDir, "Books"),
 		StateDB:  filepath.Join(ink.ConfigPath, "pocketbeam.db"),
 	})
-	if err := a.wakeNetwork(context.Background()); err != nil {
-		a.failWizard(err)
-		return
+	undoTailnet := func() {}
+	if in.AuthKey != "" {
+		undoTailnet = joinWithKey(in.AuthKey, a.cfgPath)
 	}
-	var err error
-	switch cfg.Backend {
-	case BackendWebDAV:
-		// The root is probed rather than cfg.Path: the credentials are
-		// what is under test, and a profile scoped to a sub-directory
-		// should still be reachable from the top.
-		err = ProbeWebDAV(context.Background(), cfg.Host, cfg.User, cfg.Pass, "/")
-	default:
-		err = ProbeCWA(context.Background(), cfg.Host, cfg.User, cfg.Pass)
-	}
-	if err != nil {
-		a.failWizard(err)
-		return
+	if err := a.probe(cfg); err != nil {
+		undoTailnet()
+		return err
 	}
 	if err := SaveConfig(a.cfgPath, cfg); err != nil {
-		a.failWizard(err)
-		return
+		return err
 	}
 	// SaveConfig writes the section but only sets `active` when the file
 	// has none, so the marker can still point at another profile: the one
 	// the user is adding from Settings, or the broken section that dropped
-	// the app into the wizard in the first place. Whatever the wizard just
-	// wrote is what the user set up, so make it the working profile.
+	// the app into the wizard in the first place. Whatever was just set up
+	// is what the user wants, so make it the working profile.
 	if err := SetActiveProfile(a.cfgPath, cfg.Profile); err != nil {
-		a.failWizard(err)
-		return
+		return err
+	}
+	if in.AuthKey != "" {
+		if err := EnableTailscale(a.cfgPath); err != nil {
+			return err
+		}
 	}
 	client, err := NewClient(cfg.Host, cfg.User, cfg.Pass)
 	if err != nil {
-		a.failWizard(err)
-		return
+		return err
 	}
 	store, err := OpenStore(cfg.StateDB)
 	if err != nil {
-		a.failWizard(err)
-		return
+		return err
+	}
+	// The settings are safe now, so the form with the password in it goes.
+	if err := os.Remove(setupPath()); err != nil && !os.IsNotExist(err) {
+		log.Printf("remove setup file: %v", err)
 	}
 	// SetSession closes the store handle it replaces (settings -> edit).
 	a.SetSession(cfg, client, store)
@@ -237,15 +377,29 @@ func (a *app) runProbe() {
 	// target, so a repaint landing in between never draws a blank wizard.
 	a.UpdateWizard(func(w *wizardState) { *w = wizardState{} })
 	ink.Repaint()
+	return nil
 }
 
-// failWizard parks err on the wizard and shows the error step. Both
-// fields move together so the error screen can never draw the previous
-// attempt's message.
-func (a *app) failWizard(err error) {
+// probe checks that cfg's server answers and takes the credentials.
+func (a *app) probe(cfg *Config) error {
+	if err := a.wakeNetwork(context.Background()); err != nil {
+		return err
+	}
+	if cfg.Backend == BackendWebDAV {
+		// The root is probed rather than cfg.Path: the credentials are
+		// what is under test, and a profile scoped to a sub-directory
+		// should still be reachable from the top.
+		return ProbeWebDAV(context.Background(), cfg.Host, cfg.User, cfg.Pass, "/")
+	}
+	return ProbeCWA(context.Background(), cfg.Host, cfg.User, cfg.Pass)
+}
+
+// failWizard shows step with err on it. Both fields move together so the
+// screen can never draw the previous attempt's message.
+func (a *app) failWizard(step wizardStep, err error) {
 	a.UpdateWizard(func(w *wizardState) {
 		w.err = err
-		w.step = stepError
+		w.step = step
 	})
 	ink.Repaint()
 }
