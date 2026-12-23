@@ -1,6 +1,6 @@
 # pocketbeam (Tailscale fork)
 
-> This is a fork of [haraldpdl/pocketbeam](https://github.com/haraldpdl/pocketbeam), where the app comes from. It adds two things: the reader can reach the book server through [Tailscale](#tailscale), and the server is set up in a text file on a computer instead of on the reader's keyboard. Please report problems with this version [here](https://github.com/T-o-n-i/pocketbeam/issues), not to the original project.
+> This is a fork of [haraldpdl/pocketbeam](https://github.com/haraldpdl/pocketbeam), where the app comes from. It adds two things: the reader can reach the book server through [Tailscale](#tailscale), and the server is set up in a text file on a computer instead of on the reader's keyboard. Please do not report problems with this version to the original project.
 
 Wireless ebook sync for PocketBook e-readers. pocketbeam runs on the reader itself: it pulls new and updated books over Wi-Fi from any OPDS server ([Calibre-Web Automated](https://github.com/crocodilestick/Calibre-Web-Automated), Calibre-Web, COPS, Calibre's content server) or any WebDAV share (Nextcloud, ownCloud, Synology) and drops them straight into the device's library. No PC in the loop after the one-time install, and every sync is an incremental diff against local state, so only what changed is downloaded.
 
@@ -263,8 +263,8 @@ make screenshots   # regenerates docs/screenshots/*.png
 
 ### Releases
 
-Releases are cut by pushing a `vX.Y.Z` tag on `main`. The release workflow builds the ARM binary in the SDK container and publishes a GitHub Release with `pocketbeam-app.zip` (for sideloading by hand), `pocketbeam.app.gz` (what the in-app updater fetches) and `SHA256SUMS`, which lists exactly those two assets, so `sha256sum -c` over a full download exits clean and `sha256sum --ignore-missing -c` does over a partial one. The raw binary is not a release asset (GitHub refuses a `.app` extension), so its `sha256:` digest goes into the release notes; that is the one the updater verifies after decompressing. Packaging and the notes are written by `.github/scripts/package-release.sh`; `make test` runs it and checks that `SHA256SUMS` lists exactly the assets `release.yml` uploads. Devices pick the new version up through the release endpoint they poll.
+Releases of this fork are cut by pushing a `vX.Y.Z-ts` tag. The suffix keeps them apart from the original project's releases; the updater compares only the three numbers. The release workflow builds the ARM binary in the SDK container and publishes a GitHub Release with `pocketbeam-app.zip` (for sideloading by hand), `pocketbeam.app.gz` (what the in-app updater fetches) and `SHA256SUMS`, which lists exactly those two assets, so `sha256sum -c` over a full download exits clean and `sha256sum --ignore-missing -c` does over a partial one. The raw binary is not a release asset (GitHub refuses a `.app` extension), so its `sha256:` digest goes into the release notes; that is the one the updater verifies after decompressing. Packaging and the notes are written by `.github/scripts/package-release.sh`; `make test` runs it and checks that `SHA256SUMS` lists exactly the assets `release.yml` uploads. Devices pick the new version up through the release endpoint they poll.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). The released app also contains Tailscale (BSD-3-Clause) and other modules; see [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
