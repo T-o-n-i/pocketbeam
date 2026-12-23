@@ -33,13 +33,8 @@ type wizardStep int
 
 const (
 	stepWelcome wizardStep = iota
-	stepProfileName
-	stepBackend
-	stepURL
-	stepUser
-	stepPass
+	stepForm
 	stepTesting
-	stepError
 )
 
 // wizardState holds the in-progress first-run input and result.
@@ -49,8 +44,10 @@ type wizardState struct {
 	url     string
 	user    string
 	pass    string
-	name    string // profile name; "default" on the initial first run, user-entered when adding another
+	name    string // profile name, only entered when adding another profile
 	err     error
+	// field is the line of the form the open keyboard belongs to.
+	field formField
 	// addProfile is true when the wizard is being used to create another
 	// profile from the profile-list screen rather than the initial
 	// first-run setup. It makes a successful probe flip the config's

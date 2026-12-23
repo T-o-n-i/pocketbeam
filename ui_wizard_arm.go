@@ -9,11 +9,9 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	ink "github.com/dennwc/inkview"
@@ -31,30 +29,9 @@ func (a *app) wizardKey(e ink.KeyEvent) bool {
 			a.startFileSetup()
 			return true
 		}
-	case stepBackend:
-		// Two options; OK defaults to OPDS (the more common setup), Next
-		// jumps to WebDAV. Users can also tap the button they want.
+	case stepForm:
 		if e.Key == ink.KeyOk {
-			a.pickBackend(BackendOPDS)
-			return true
-		}
-		if e.Key == ink.KeyNext {
-			a.pickBackend(BackendWebDAV)
-			return true
-		}
-	case stepProfileName:
-		if e.Key == ink.KeyOk {
-			a.askText("new-profile-name", 40)
-			return true
-		}
-	case stepError:
-		if e.Key == ink.KeyOk || e.Key == ink.KeyNext {
-			a.startURLEntry()
-			return true
-		}
-	case stepURL, stepUser, stepPass:
-		if e.Key == ink.KeyOk {
-			a.reopenKeyboardForStep()
+			a.startProbe()
 			return true
 		}
 	}
@@ -76,34 +53,43 @@ func (a *app) wizardPointer(e ink.PointerEvent) bool {
 			a.leaveWizard()
 			return true
 		}
-	case stepBackend:
-		if e.Point.In(a.layout.wizardOPDSRow) {
-			a.pickBackend(BackendOPDS)
+	case stepForm:
+		switch {
+		case e.Point.In(a.layout.profileAction):
+			a.startProbe()
+			return true
+		case e.Point.In(a.layout.backButton):
+			a.leaveWizard()
 			return true
 		}
-		if e.Point.In(a.layout.wizardWebDAVRow) {
-			a.pickBackend(BackendWebDAV)
-			return true
+		for i, f := range wiz.formFields() {
+			if e.Point.In(a.layout.formRow(i)) {
+				a.editField(f)
+				return true
+			}
 		}
-	case stepProfileName:
-		a.askText("new-profile-name", 40)
-		return true
-	case stepError:
-		a.startURLEntry()
-		return true
-	case stepURL, stepUser, stepPass:
-		a.reopenKeyboardForStep()
-		return true
 	}
 	return false
 }
 
-// pickBackend records the chosen backend on the wizard state and advances
-// to the URL entry step. OPDS suggests a Calibre-Web URL; WebDAV suggests
-// a Nextcloud-style URL to nudge the user into the right format.
-func (a *app) pickBackend(b string) {
-	a.UpdateWizard(func(w *wizardState) { w.backend = b })
-	a.startURLEntry()
+// editField answers a tap on a line of the form. One keyboard at a time, and
+// only ever after a tap: a keyboard opened as a follow-up to another one does
+// not reliably appear.
+func (a *app) editField(f formField) {
+	if f == fieldBackend {
+		a.UpdateWizard(func(w *wizardState) {
+			if w.backend == BackendWebDAV {
+				w.backend = BackendOPDS
+			} else {
+				w.backend = BackendWebDAV
+			}
+		})
+		ink.Repaint()
+		return
+	}
+	if a.askText(a.Wizard().keyboardFor(f)) {
+		a.UpdateWizard(func(w *wizardState) { w.field = f })
+	}
 }
 
 // setupPath is where the setup form lies: the top of the drive the reader
@@ -129,27 +115,38 @@ func (a *app) openSetup(w wizardState) {
 	ink.Repaint()
 }
 
-// startTyping moves on to entering the server on the device. A profile
-// being edited keeps its name and backend, so only a new one is asked.
+// startTyping shows the form for entering the server on the device, filled in
+// with what is known about the server being edited.
 func (a *app) startTyping() {
-	w := a.Wizard()
-	switch {
-	case w.addProfile:
-		a.setWizardStep(stepProfileName)
-		ink.Repaint()
-		a.askText("new-profile-name", 40)
-	case w.returnTo == screenSettings:
-		a.startURLEntry()
-	default:
-		a.setWizardStep(stepBackend)
-		ink.Repaint()
-	}
+	cur := resolveProfileForProbe(a.cfgPath, a.Config(), a.Wizard().addProfile)
+	a.UpdateWizard(func(w *wizardState) {
+		w.step, w.err, w.field = stepForm, nil, fieldNone
+		w.backend, w.url, w.user, w.pass = BackendOPDS, "", "", ""
+		if w.addProfile {
+			w.name = freeProfileName(a.cfgPath)
+		}
+		if cur != nil {
+			w.url, w.user, w.pass = cur.Host, cur.User, cur.Pass
+			if cur.Backend != "" {
+				w.backend = cur.Backend
+			}
+		}
+	})
+	ink.Repaint()
 }
 
-// leaveWizard answers Back: to the screen the wizard was opened from, or
-// out of the app when no server is set up yet.
+// leaveWizard answers Back: from the form to the first setup screen, from
+// there to the screen the wizard was opened from, or out of the app when no
+// server is set up yet.
 func (a *app) leaveWizard() {
 	a.keyboard.cancel()
+	if w := a.Wizard(); w.step == stepForm {
+		a.UpdateWizard(func(w *wizardState) {
+			*w = wizardState{addProfile: w.addProfile, returnTo: w.returnTo}
+		})
+		ink.Repaint()
+		return
+	}
 	to, ok := backTarget(screenFirstRun, a.Wizard())
 	if !ok {
 		ink.Exit()
@@ -164,127 +161,52 @@ func (a *app) leaveWizard() {
 	ink.Repaint()
 }
 
-// askText opens the on-screen keyboard shortly; see keyboardQueue.
-func (a *app) askText(title string, maxLen int) {
-	if !a.keyboard.ask(keyboardRequest{title: title, maxLen: maxLen}) {
-		return
+// askText opens the on-screen keyboard shortly, unless one is already on its
+// way; see keyboardQueue.
+func (a *app) askText(r keyboardRequest) bool {
+	if !a.keyboard.ask(r) {
+		return false
 	}
 	time.AfterFunc(keyboardDelay, func() {
 		a.keyboard.release()
 		ink.Repaint()
 	})
+	return true
 }
 
-// setWizardStep advances the wizard without changing anything else.
-func (a *app) setWizardStep(step wizardStep) {
-	a.UpdateWizard(func(w *wizardState) { w.step = step })
-}
-
-// reopenKeyboardForStep pops the right keyboard for the current wizard step.
-// For a user who closed it, or on whose device it did not appear.
-func (a *app) reopenKeyboardForStep() {
-	switch a.Wizard().step {
-	case stepURL:
-		a.askText(a.urlHint(), 512)
-	case stepUser:
-		a.askText("Username", 128)
-	case stepPass:
-		a.askText("Password", 128)
-	}
-}
-
-func (a *app) startURLEntry() {
+// onKeyboardInput receives the text when the keyboard closes.
+func (a *app) onKeyboardInput(text string) {
 	a.UpdateWizard(func(w *wizardState) {
-		w.step = stepURL
-		w.err = nil
+		w.enter(text, func(name string) bool { return profileNameTaken(a.cfgPath, name) })
 	})
 	ink.Repaint()
-	a.askText(a.urlHint(), 512)
 }
 
-func (a *app) urlHint() string {
-	if a.Wizard().backend == BackendWebDAV {
-		return "https://nc.example.com/remote.php/dav/files/alice"
-	}
-	return "https://library.example.com:8083"
-}
-
-// onKeyboardInput routes based on current wizard step.
-func (a *app) onKeyboardInput(text string) {
-	switch a.Wizard().step {
-	case stepProfileName:
-		name := sanitizeProfileName(text)
-		if name == "" {
-			a.askText("new-profile-name", 40)
-			return
-		}
-		if profileNameTaken(a.cfgPath, name) {
-			// Reusing a name would make SaveConfig overwrite that
-			// profile's section with a library derived without it,
-			// orphaning the books it already downloaded.
-			a.UpdateWizard(func(w *wizardState) { w.err = fmt.Errorf("profile %q already exists", name) })
-			ink.Repaint()
-			a.askText("new-profile-name", 40)
-			return
-		}
-		a.UpdateWizard(func(w *wizardState) {
-			w.name = name
-			w.err = nil
-			w.step = stepBackend
-		})
-		ink.Repaint()
-	case stepURL:
-		text = strings.TrimSpace(text)
-		if text == "" {
-			// The keyboard was closed without an entry; the screen offers
-			// to open it again.
-			ink.Repaint()
-			return
-		}
-		a.UpdateWizard(func(w *wizardState) {
-			w.url = text
-			w.step = stepUser
-		})
-		ink.Repaint()
-		a.askText("Username", 128)
-	case stepUser:
-		a.UpdateWizard(func(w *wizardState) {
-			w.user = strings.TrimSpace(text)
-			w.step = stepPass
-		})
-		ink.Repaint()
-		a.askText("Password", 128)
-	case stepPass:
-		a.UpdateWizard(func(w *wizardState) {
-			w.pass = text
-			w.step = stepTesting
-		})
-		ink.Repaint()
-		go a.runProbe()
-	}
-}
-
-// runProbe tries out the details typed in on the device. It runs on its own
-// goroutine, so it reads them as one snapshot. The config to be written is
-// assembled before the probe so the probe tests exactly the backend and
-// credentials that get saved; resolving the profile being edited (and
-// merging it) lives in config.go, where amd64 tests can reach it.
-func (a *app) runProbe() {
-	in := a.Wizard()
-	cur := resolveProfileForProbe(a.cfgPath, a.Config(), in.addProfile)
-	name := in.name
-	if cur == nil && name == "" {
-		name = firstProfileName
-	}
-	err := a.applySetup(cur, setupInput{
-		Profile: name,
-		Backend: in.backend,
-		Host:    in.url,
-		User:    in.user,
-		Pass:    in.pass,
-	})
+// startProbe tries out the details typed in on the device.
+func (a *app) startProbe() {
+	a.keyboard.cancel()
+	in, err := a.Wizard().entered()
 	if err != nil {
-		a.failWizard(stepError, err)
+		a.failWizard(stepForm, err)
+		return
+	}
+	a.UpdateWizard(func(w *wizardState) {
+		w.step, w.err, w.field = stepTesting, nil, fieldNone
+	})
+	ink.Repaint()
+	go a.runProbe(in, a.Wizard().addProfile)
+}
+
+// runProbe runs on its own goroutine, on the form as it was when the user
+// tapped Connect. Resolving the profile being edited (and merging it) lives
+// in config.go, where amd64 tests can reach it.
+func (a *app) runProbe(in setupInput, addProfile bool) {
+	cur := resolveProfileForProbe(a.cfgPath, a.Config(), addProfile)
+	if cur == nil && in.Profile == "" {
+		in.Profile = firstProfileName
+	}
+	if err := a.applySetup(cur, in); err != nil {
+		a.failWizard(stepForm, err)
 	}
 }
 

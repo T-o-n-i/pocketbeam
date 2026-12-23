@@ -11,9 +11,9 @@ type keyboardRequest struct {
 
 // keyboardQueue holds the one keyboard the app is about to open.
 //
-// The app must not open a keyboard from inside the handler that delivers
-// the previous one's text. InkView is still closing that one, so the new one
-// may never show up. Worse, the Go binding drops its reference to the text
+// A keyboard must not be opened from inside the handler that delivers the
+// previous one's text. InkView is still closing that one, so the new one may
+// never show up. Worse, the Go binding drops its reference to the text
 // buffer when the handler returns; by then that is the new keyboard's
 // buffer, and the garbage collector is free to reuse the memory the user is
 // typing into. So a request waits here for keyboardDelay and is then picked

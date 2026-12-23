@@ -44,7 +44,9 @@ pocketbeam puts a file called `pocketbeam-setup.txt` at the top of the reader's 
 
 pocketbeam then connects the Wi-Fi, tests the connection and lands on the sync screen; tap **Sync Now**. The setup file is deleted at that point, because your password is in it. If something is wrong, the screen says what, and the file stays for you to correct.
 
-**Type it in here instead** asks for the same details on the reader's own keyboard, except for the Tailscale key.
+**Type it in here instead** opens a form for the same details on the reader, except for the Tailscale key. Tap a line and the keyboard opens for it; tap **Connect** when everything is filled in. If the connection fails, the form keeps your entries, so you only have to correct the wrong one.
+
+<img src="docs/screenshots/setup-form.png" alt="The form on the reader: server type, server address, user name and password, with a Connect and a Back button" width="300">
 
 <img src="docs/screenshots/main-first-run.png" alt="The pocketbeam sync screen as it looks before the first sync: the server address and All books in the header, Not yet synced, the Sync Now button, and the Network / Settings / Quit row" width="300"> <img src="docs/screenshots/main-syncing.png" alt="The same screen during a sync: the button reads Stop and a progress strip shows the book counter, elapsed time, a progress bar and the title being downloaded" width="300">
 

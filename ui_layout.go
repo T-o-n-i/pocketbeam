@@ -42,12 +42,6 @@ type layout struct {
 	aboutLabelY   int
 	backButton    image.Rectangle
 
-	// first-run wizard: the two backend-choice rows. Fixed geometry like
-	// the settings rows, so the pointer handler reads them from here
-	// rather than the draw having to publish where it put them.
-	wizardOPDSRow   image.Rectangle
-	wizardWebDAVRow image.Rectangle
-
 	// confirmation dialogs: the two footer buttons the delete prompt and
 	// the space warning end in. Named by side, not by answer, because
 	// which side carries the primary action differs per dialog (the
@@ -167,11 +161,6 @@ func computeLayout(sz image.Point) layout {
 	sy += sectionLabelH
 	updateRow := image.Rect(sideMargin, sy, sideMargin+contentW, sy+settingsRowH)
 
-	// First-run wizard, backend step: two stacked full-width rows below
-	// the header, sharing the row idiom the settings list uses.
-	wizardOPDS := image.Rect(sideMargin, sc(360), sideMargin+contentW, sc(500))
-	wizardWebDAV := image.Rect(sideMargin, sc(500), sideMargin+contentW, sc(640))
-
 	// aboveBack is where anything a Back-button screen stacks at the
 	// bottom has to end: the Back button shares btnY1 with the main
 	// screen's bottom row, and a gap keeps the two apart.
@@ -237,8 +226,6 @@ func computeLayout(sz image.Point) layout {
 		filterRow:          filterRow,
 		deleteRow:          deleteRow,
 		updateRow:          updateRow,
-		wizardOPDSRow:      wizardOPDS,
-		wizardWebDAVRow:    wizardWebDAV,
 		confirmLeftButton:  confirmLeft,
 		confirmRightButton: confirmRight,
 		libRefreshLine:     libRefreshLine,

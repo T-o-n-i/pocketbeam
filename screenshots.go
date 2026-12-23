@@ -46,6 +46,7 @@ func screenshots() []screenshot {
 		{"main", func(c Canvas, l layout) { drawMain(c, l, mainIdleView()) }},
 		{"main-syncing", func(c Canvas, l layout) { drawMain(c, l, mainSyncingView()) }},
 		{"first-run", func(c Canvas, l layout) { drawWizard(c, l, wizardState{step: stepWelcome}) }},
+		{"setup-form", func(c Canvas, l layout) { drawWizard(c, l, setupFormFixture()) }},
 		{"settings", func(c Canvas, l layout) { drawSettings(c, l, settingsFixtureView()) }},
 		{"feed-picker", func(c Canvas, l layout) { drawPicker(c, l, feedPickerFixtureView()) }},
 		{"dir-picker", func(c Canvas, l layout) { drawPicker(c, l, dirPickerFixtureView()) }},
@@ -57,6 +58,11 @@ func screenshots() []screenshot {
 		{"update", func(c Canvas, l layout) { drawUpdate(c, l, updateFixtureView()) }},
 		{"update-downloading", func(c Canvas, l layout) { drawUpdate(c, l, updateDownloadingFixtureView()) }},
 	}
+}
+
+// setupFormFixture is the form on the device just before Connect.
+func setupFormFixture() wizardState {
+	return wizardState{step: stepForm, url: "https://library.example.com:8083", user: "alice", pass: "x"}
 }
 
 // screenshotRelease is the waiting release every update fixture offers,

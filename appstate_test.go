@@ -95,7 +95,7 @@ func TestConcurrentAccessKeepsFieldGroupsTogether(t *testing.T) {
 		defer wg.Done()
 		for i := 0; i < rounds; i++ {
 			s.UpdateWizard(func(w *wizardState) {
-				w.step = stepError
+				w.step = stepForm
 				w.err = errors.New("probe failed")
 			})
 			s.SetScreen(screenFirstRun)
@@ -127,7 +127,7 @@ func TestConcurrentAccessKeepsFieldGroupsTogether(t *testing.T) {
 		defer wg.Done()
 		for i := 0; i < rounds*4; i++ {
 			w := s.Wizard()
-			if (w.step == stepError) != (w.err != nil) {
+			if (w.step == stepForm) != (w.err != nil) {
 				t.Errorf("torn wizard transition: step %v with err %v", w.step, w.err)
 				return
 			}
@@ -169,13 +169,14 @@ func TestUpdateStatsKeepsUntouchedFields(t *testing.T) {
 func TestWizardSnapshotCarriesEveryField(t *testing.T) {
 	var s appState
 	want := wizardState{
-		step:       stepPass,
+		step:       stepForm,
 		backend:    BackendWebDAV,
 		url:        "https://nc.example/remote.php/dav",
 		user:       "alice",
 		pass:       "hunter2",
 		name:       "nextcloud",
 		err:        errors.New("previous attempt"),
+		field:      fieldPass,
 		addProfile: true,
 		returnTo:   screenProfileList,
 	}
@@ -218,13 +219,13 @@ func TestBackTarget(t *testing.T) {
 		{
 			"change server returns to settings",
 			screenFirstRun,
-			wizardState{step: stepURL, returnTo: screenSettings},
+			wizardState{step: stepForm, returnTo: screenSettings},
 			screenSettings, true,
 		},
 		{
 			"add profile returns to profile list",
 			screenFirstRun,
-			wizardState{step: stepProfileName, addProfile: true, returnTo: screenProfileList},
+			wizardState{step: stepForm, addProfile: true, returnTo: screenProfileList},
 			screenProfileList, true,
 		},
 		{"first run quits", screenFirstRun, wizardState{step: stepWelcome}, screenFirstRun, false},
